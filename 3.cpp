@@ -8,6 +8,10 @@
 unsigned char state[16];
 unsigned char key[16];
 unsigned char round_key[ROUND + 1][16];
+unsigned char rcon[10] = {
+    0x01, 0x02, 0x04, 0x08, 0x10,
+    0x20, 0x40, 0x80, 0x1B, 0x36
+};
 
 void print_state(unsigned char *state) {
     for(int i = 0; i < N; i++) {
@@ -51,6 +55,7 @@ void inv_sub_bytes(unsigned char *state) {
     // S-box가 256개 원소의 1차원 배열이라면 행과 열을 따로 계산할 필요 없음. 아래 한 줄이면 됨.
     state[i] = sbox[state[i]];
 }
+
 unsigned char doub(unsigned char a) {
     if(a & 0x80)
         return (a << 1) ^ 0x1B;
@@ -100,10 +105,7 @@ void inv_mix_columns(unsigned char *state) {
                    ^ mul09(a[2]) ^ mul0e(a[3]);
     }
 }
-unsigned char rcon[10] = {
-    0x01, 0x02, 0x04, 0x08, 0x10,
-    0x20, 0x40, 0x80, 0x1B, 0x36
-};
+
 void key_schedule(unsigned char *key,unsigned char round_key[ROUND+1][16]) {
     memcpy(round_key[0], key, 16);
 
@@ -134,9 +136,9 @@ void key_schedule(unsigned char *key,unsigned char round_key[ROUND+1][16]) {
                 round_key[i-1][j] ^ round_key[i][j-4];
     }
 }
-void add_round_key(unsigned char *state,unsigned char *key) {
+void add_round_key(unsigned char *state,unsigned char *key[ROUND+1][16]) {
     for(int i = 0; i < 16; i++)
-        state[i] ^= key[i];
+        state[i] ^= key[round][i];
 }
 
 void AES_encrypt(unsigned char *msg,unsigned char *key,unsigned char *ct) {
