@@ -1,0 +1,244 @@
+#include <vector>
+#include <algorithm>
+#include <random>
+
+## GMP 래퍼 함수
+mpz_class urandomm(gmp_randstate_t state, mpz_class mod) {
+    mpz_class r;
+    mpz_urandomm(r.get_mpz_t(), state, mod.get_mpz_t());
+    return r;
+}
+mpz_class mod(mpz_class n, mpz_class p) {
+    mpz_class r;
+    mpz_mod(r.get_mpz_t(), n.get_mpz_t(), p.get_mpz_t());
+    return r;
+}
+mpz_class mod_inv(mpz_class x, mpz_class mod) {
+    mpz_class r;
+    mpz_invert(r.get_mpz_t(), x.get_mpz_t(), mod.get_mpz_t());
+    return r;
+}
+int cmp(mpz_class A, mpz_class B) {
+    return mpz_cmp(A.get_mpz_t(), B.get_mpz_t());
+}
+
+struct Point {
+    mpz_class x, y;
+};
+struct EC {
+    mpz_class a, b, p;
+};
+struct ECDSA_PK {
+    EC E;
+    Point G, Q;
+    mpz_class n;
+};
+struct ECDSA_SK {
+    EC E;
+    Point G;
+    mpz_class n, d;
+};
+struct ECDSA_SIG {
+    mpz_class s1, s2;
+};
+
+void EC_double(EC E, Point *R, Point P) {
+    mpz_class lambda, x, y;
+
+    if(P.y == 0) {
+        R->x = 0;
+        R->y = 0;
+        return;
+    }
+
+    lambda = mod((3 * P.x * P.x + E.a)
+        * mod_inv(2 * P.y, E.p), E.p);
+
+    x = mod(lambda * lambda - 2 * P.x, E.p);
+    y = mod(lambda * (P.x - x) - P.y, E.p);
+
+    R->x = x;
+    R->y = y;
+}
+void EC_add(EC E, Point *R, Point P, Point Q) {
+    mpz_class lambda, x, y;
+
+    if(P.x == 0 && P.y == 0) {
+        *R = Q;
+        return;
+    }
+
+    if(Q.x == 0 && Q.y == 0) {
+        *R = P;
+        return;
+    }
+
+    if(P.x == Q.x && P.y == Q.y) {
+        EC_double(E, R, P);
+        return;
+    }
+
+    if(P.x == Q.x) {
+        R->x = 0;
+        R->y = 0;
+        return;
+    }
+
+    lambda = mod((Q.y - P.y)
+        * mod_inv(Q.x - P.x, E.p), E.p);
+
+    x = mod(lambda * lambda - P.x - Q.x, E.p);
+    y = mod(lambda * (P.x - x) - P.y, E.p);
+
+    R->x = x;
+    R->y = y;
+}
+void bits_inv(vector<bool> *bits, mpz_class r) {
+    bits->clear();
+
+    while(r > 0) {
+        bits->push_back(r % 2 != 0);
+        r = r / 2;
+    }
+}
+void EC_mult(EC E, Point *R, Point P, mpz_class r) {
+    vector<bool> bits;
+    int n;
+
+    if(r == 0) {
+        R->x = 0;
+        R->y = 0;
+        return;
+    }
+
+    if(r < 0) {
+        r = -r;
+        P.y = mod(-P.y, E.p);
+    }
+
+    bits_inv(&bits, r);
+    n = bits.size();
+
+    *R = P;
+
+    for(; n > 1; n--) {
+        EC_double(E, R, *R);
+
+        if(bits[n - 2])
+            EC_add(E, R, *R, P);
+    }
+}
+void ECDSA_keygen(ECDSA_PK *pk, ECDSA_SK *sk) {
+    random_device rd;
+    unsigned long seed = rd();
+
+    gmp_randstate_t state;
+    gmp_randinit_mt(state);
+    gmp_randseed_ui(state, seed);
+
+    pk->E = {2, 2, 17};
+    pk->G = {5, 1};
+    pk->n = 19;
+
+    sk->E = pk->E;
+    sk->G = pk->G;
+    sk->n = pk->n;
+
+    sk->d = urandomm(state, sk->n - 1) + 1;
+
+    EC_mult(pk->E, &pk->Q, pk->G, sk->d);
+
+    gmp_randclear(state);
+}
+ECDSA_SIG ECDSA_sign(ECDSA_SK sk, mpz_class msg) {
+    ECDSA_SIG sig;
+    Point R;
+    mpz_class k, inv_k, h_m;
+
+    random_device rd;
+    unsigned long seed = rd();
+
+    gmp_randstate_t state;
+    gmp_randinit_mt(state);
+    gmp_randseed_ui(state, seed);
+
+    int nBit = mpz_sizeinbase(sk.n.get_mpz_t(), 2);
+    int mBit = mpz_sizeinbase(msg.get_mpz_t(), 2);
+
+    h_m = msg >> max(0, mBit - nBit);
+
+    do {
+        do {
+            k = urandomm(state, sk.n - 1) + 1;
+
+            EC_mult(sk.E, &R, sk.G, k);
+
+            sig.s1 = mod(R.x, sk.n);
+
+        } while(sig.s1 == 0);
+
+        inv_k = mod_inv(k, sk.n);
+
+        sig.s2 = mod(
+            inv_k * (h_m + sig.s1 * sk.d),
+            sk.n
+        );
+
+    } while(sig.s2 == 0);
+
+    gmp_randclear(state);
+
+    return sig;
+}
+bool ECDSA_verify(ECDSA_PK pk, ECDSA_SIG sig, mpz_class msg) {
+    mpz_class c, u1, u2, h_m;
+    Point P1, P2, R;
+
+    int nBit = mpz_sizeinbase(pk.n.get_mpz_t(), 2);
+    int mBit = mpz_sizeinbase(msg.get_mpz_t(), 2);
+
+    h_m = msg >> max(0, mBit - nBit);
+
+    c = mod_inv(sig.s2, pk.n);
+
+    u1 = mod(h_m * c, pk.n);
+    u2 = mod(sig.s1 * c, pk.n);
+
+    EC_mult(pk.E, &P1, pk.G, u1);
+    EC_mult(pk.E, &P2, pk.Q, u2);
+
+    EC_add(pk.E, &R, P1, P2);
+
+    if(R.x == 0 && R.y == 0)
+        return false;
+
+    if(sig.s1 == mod(R.x, pk.n))
+        return true;
+    else
+        return false;
+}
+
+int main() {
+    ECDSA_PK pk;
+    ECDSA_SK sk;
+    ECDSA_SIG sig;
+
+    mpz_class msg = 12345;
+
+    ECDSA_keygen(&pk, &sk);
+
+    sig = ECDSA_sign(sk, msg);
+
+    cout << "s1: " << sig.s1 << endl;
+    cout << "s2: " << sig.s2 << endl;
+
+    if(ECDSA_verify(pk, sig, msg))
+        cout << "success!" << endl;
+    else
+        cout << "fail!" << endl;
+
+    return 0;
+}
+
+
+
