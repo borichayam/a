@@ -43,7 +43,9 @@ void AES_CBC_decrypt(
     }
 }
 
-void main() {
+int main() {
+    unsigned char iv[16] = {};
+    unsigned char key[16] = {};
     unsigned char msg[] = "Single block msg";
 
     int len = ((sizeof(msg)/16)+1)*16;
@@ -71,6 +73,9 @@ void main() {
 
     for(int i = 0; i < len-num; i++)
         printf("%c", dmsg[i]);
+    printf("\n");
+    bool ok = memcmp(pmsg, dmsg, len) == 0;
+    printf(ok ? "success!\n" : "fail!\n");
+    return !ok;
 }
-
 

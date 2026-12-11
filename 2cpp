@@ -1,8 +1,11 @@
+#include <iostream>
+#include <gmpxx.h>
+using namespace std;
 #include <vector>
 #include <algorithm>
 #include <random>
 
-## GMP 래퍼 함수
+// GMP 래퍼 함수
 mpz_class urandomm(gmp_randstate_t state, mpz_class mod) {
     mpz_class r;
     mpz_urandomm(r.get_mpz_t(), state, mod.get_mpz_t());
@@ -199,6 +202,8 @@ bool ECDSA_verify(ECDSA_PK pk, ECDSA_SIG sig, mpz_class msg) {
 
     h_m = msg >> max(0, mBit - nBit);
 
+    if(sig.s1 <= 0 || sig.s1 >= pk.n || sig.s2 <= 0 || sig.s2 >= pk.n)
+        return false;
     c = mod_inv(sig.s2, pk.n);
 
     u1 = mod(h_m * c, pk.n);

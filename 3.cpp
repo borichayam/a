@@ -5,6 +5,7 @@
 #define ROUND 10
 #define BLOCK_SIZE 16
 
+
 unsigned char state[16];
 unsigned char key[16];
 unsigned char round_key[ROUND + 1][16];
@@ -181,14 +182,17 @@ void AES_decrypt(unsigned char *ct,unsigned char *key,unsigned char *msg) {
 }
 
 
-void main() {
-    AES_encrypt(msg, key, ct);
-    AES_decrypt(ct, key, dmsg);
-
-    if(memcmp(msg, dmsg, 16) == 0)
-        printf("success!\n");
-    else
-        printf("fail!\n");
+int main() {
+    unsigned char msg[16] = {0x00,0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x88,0x99,0xaa,0xbb,0xcc,0xdd,0xee,0xff};
+    unsigned char key[16] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
+    unsigned char expected[16] = {0x69,0xc4,0xe0,0xd8,0x6a,0x7b,0x04,0x30,0xd8,0xcd,0xb7,0x80,0x70,0xb4,0xc5,0x5a};
+    unsigned char ct[16], dmsg[16];
+    AES_encrypt(msg,key,ct);
+    AES_decrypt(ct,key,dmsg);
+    for(int i=0;i<16;i++) printf("%02x",ct[i]);
+    printf("\n");
+    bool ok=memcmp(ct,expected,16)==0 && memcmp(msg,dmsg,16)==0;
+    printf(ok?"success!\n":"fail!\n");
+    return !ok;
 }
-
 
